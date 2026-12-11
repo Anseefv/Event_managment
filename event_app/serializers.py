@@ -66,93 +66,93 @@ class PendingSerializer(serializers.ModelSerializer):
         fields='__all__'
         read_only_fields=['employee',"status"]
 
-def validate(self, attrs):
+    def validate(self, attrs):
 
-    start_date = attrs.get('start_date')
-    start_time = attrs.get('start_time')
+        start_date = attrs.get('start_date')
+        start_time = attrs.get('start_time')
 
-    stop_date = attrs.get('stop_date')
-    stop_time = attrs.get('stop_time')
+        stop_date = attrs.get('stop_date')
+        stop_time = attrs.get('stop_time')
 
-    start = datetime.combine(start_date, start_time)
-    stop = datetime.combine(stop_date, stop_time)
-
-
-    if stop <= start:
-        raise serializers.ValidationError(
-            "Stop date and time must be after start date and time."
-        )
+        start = datetime.combine(start_date, start_time)
+        stop = datetime.combine(stop_date, stop_time)
 
 
-    break_time = attrs.get('break_time')
-
-    total_duration = (
-        Decimal(str((stop - start).total_seconds()))
-        / Decimal('3600')
-    )
-
-
-    if break_time < Decimal('0'):
-        raise serializers.ValidationError({
-            'break_time': 'Break time cannot be negative.'
-        })
-
-    if break_time > Decimal('5'):
-        raise serializers.ValidationError({
-            'break_time': 'Break time cannot exceed 5 hours.'
-        })
-
-    if break_time >= total_duration:
-        raise serializers.ValidationError({
-            'break_time': 'Break time must be less than total attendance duration.'
-        })
-
-   
-    request = self.context.get('request')
-    employee = request.user
-
-
-    pending_records = PendingList.objects.filter(
-        employee=employee
-    )
-
-
-    approved_records = MainTable.objects.filter(
-        owner__owner=employee
-    )
-
-    for record in pending_records:
-
-        old_start = datetime.combine(
-            record.start_date, record.start_time
-        )
-
-        old_stop = datetime.combine(
-            record.stop_date, record.stop_time
-        )
-
-        if start < old_stop and stop > old_start:
+        if stop <= start:
             raise serializers.ValidationError(
-                "Attendance overlaps with an existing pending record."
+                "Stop date and time must be after start date and time."
             )
 
-    # 8. Check overlapping approved records
-    for record in approved_records:
 
-        old_start = datetime.combine(
-            record.start_date, record.start_time
+        break_time = attrs.get('break_time')
+
+        total_duration = (
+            Decimal(str((stop - start).total_seconds()))
+            / Decimal('3600')
         )
 
-        old_stop = datetime.combine(
-            record.stop_date, record.stop_time
+
+        if break_time < Decimal('0'):
+            raise serializers.ValidationError({
+                'break_time': 'Break time cannot be negative.'
+            })
+
+        if break_time > Decimal('5'):
+            raise serializers.ValidationError({
+                'break_time': 'Break time cannot exceed 5 hours.'
+            })
+
+        if break_time >= total_duration:
+            raise serializers.ValidationError({
+                'break_time': 'Break time must be less than total attendance duration.'
+            })
+
+    
+        request = self.context.get('request')
+        employee = request.user
+
+
+        pending_records = PendingList.objects.filter(
+            employee=employee
         )
 
-        if start < old_stop and stop > old_start:
-            raise serializers.ValidationError(
-                "Attendance overlaps with an existing approved record."
+
+        approved_records = MainTable.objects.filter(
+            owner__owner=employee
+        )
+
+        for record in pending_records:
+
+            old_start = datetime.combine(
+                record.start_date, record.start_time
             )
 
-    return attrs
+            old_stop = datetime.combine(
+                record.stop_date, record.stop_time
+            )
+
+            if start < old_stop and stop > old_start:
+                raise serializers.ValidationError(
+                    "Attendance overlaps with an existing pending record."
+                )
+
+    
+        for record in approved_records:
+
+            old_start = datetime.combine(
+                record.start_date, record.start_time
+            )
+
+            old_stop = datetime.combine(
+                record.stop_date, record.stop_time
+            )
+
+            if start < old_stop and stop > old_start:
+                raise serializers.ValidationError(
+                    "Attendance overlaps with an existing approved record."
+                )
+
+        return attrs
 
 
 class EmployeeProfileSerializer(serializers.ModelSerializer):
