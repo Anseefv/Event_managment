@@ -71,7 +71,23 @@ class DecidingApiView(CreateAPIView):
             return Response(status=status.HTTP_400_BAD_REQUEST)
         data = get_object_or_404(self.get_queryset(),id=kwargs.get('pk'))
         if decision == "accept":
-            return Response({"status": "ok perfect"})
+            accepted_data={
+
+                "start_date":data.start_date,
+                "start_time":data.start_time,
+                "stop_date":data.stop_date,
+                "stop_time":data.stop_time,
+                "owner": Profile.objects.get(owner=data.employee).id,
+                "break_time":data.break_time
+            
+            }
+            print(accepted_data)
+            ser=MainTableSerializer(data=accepted_data)
+            if ser.is_valid():
+                ser.save()
+                data.delete()
+                return Response({"status": "added to main table"})
+            return Response(ser.errors,status=status.HTTP_400_BAD_REQUEST)
         else :
             data.status='rejected'
             data.save()
