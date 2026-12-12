@@ -6,10 +6,13 @@ from .models import *
 from .serializers import *
 from .permissions import *
 from rest_framework.serializers import ValidationError
-from rest_framework.viewsets import ModelViewSet,ViewSet
+from rest_framework.viewsets import ModelViewSet,ViewSet,ReadOnlyModelViewSet
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
+from django.db.models import Sum
+from rest_framework.viewsets import ReadOnlyModelViewSet
+from rest_framework.response import Response
 
 
 class RegisterView(CreateAPIView):
@@ -71,6 +74,24 @@ class DecidingApiView(CreateAPIView):
             return Response(status=status.HTTP_400_BAD_REQUEST)
         data = get_object_or_404(self.get_queryset(),id=kwargs.get('pk'))
         if decision == "accept":
+
+            profile = Profile.objects.filter(owner=data.employee).first()
+
+            if not profile:
+                return Response(
+                    {"error": "Employee profile does not exist.Inform to create profile"},
+                    status=status.HTTP_400_BAD_REQUEST
+                    )
+            
+            if (profile.wage <= 0 or
+                profile.over_time_wage <= 0 or
+                profile.working_time <= 0):
+                    return Response(
+                        {
+                            "error": "Cannot accept attendance. Please configure employee wage, overtime wage and working time."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST)  
+                      
             accepted_data={
 
                 "start_date":data.start_date,
@@ -114,9 +135,6 @@ class ProfileViewSet(ModelViewSet):
 
         if self.request.user.role in ['admin','supervisor']:
             return Profile.objects.filter(owner__role="employee")
-        
-        
-
         return Profile.objects.filter(owner=self.request.user)
 
 
@@ -126,3 +144,54 @@ class ProfileViewSet(ModelViewSet):
             raise serializers.ValidationError("Profile already exists")
         return serializer.save(owner=self.request.user)
 
+
+
+class MainTableViewSet(ReadOnlyModelViewSet):
+
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    serializer_class = MainTableSerializer
+
+    def get_queryset(self):
+
+        user = self.request.user
+
+        if user.role in ['admin', 'supervisor']:
+            return MainTable.objects.select_related('owner__owner').all()
+
+        elif user.role == 'employee':
+            return MainTable.objects.filter(
+                owner__owner=user
+            ).select_related('owner__owner')
+
+        return MainTable.objects.none()
+
+    def list(self, request, *args, **kwargs):
+
+        queryset = self.get_queryset()
+
+        serializer = self.get_serializer(queryset, many=True)
+
+        if request.user.role in ['admin', 'supervisor']:
+
+            totals = queryset.values(
+                'owner__owner__id',
+                'owner__owner__username'
+            ).annotate(
+                total_amount=Sum('amount')
+            )
+
+            return Response({
+                'employee_totals': list(totals),
+                'records': serializer.data
+            })
+
+        total = queryset.aggregate(
+            total_amount=Sum('amount')
+        )['total_amount'] or 0
+
+        return Response({
+            'total_amount': total,
+            'records': serializer.data
+        })
